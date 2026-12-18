@@ -2,7 +2,7 @@
    Navigation requests are network-first: an installed copy must never serve an
    old index.html after a deploy. Everything else stays cache-first so the app
    keeps working with no connection at all. */
-const CACHE = 'cutpaper-v6';
+const CACHE = 'cutpaper-v7';
 const SHELL = './index.html';
 const ASSETS = ['./', SHELL, './manifest.json', './icons/icon-192.png',
   './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];

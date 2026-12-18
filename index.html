@@ -398,7 +398,7 @@ main{max-width:560px; margin:0 auto; padding:12px 14px 0}
     <div id="setBody" class="rows"></div>
   </section>
 
-  <p class="footnote">القص شبكي مستقيم: تُقص الحافة أولاً، ثم تُقص القطع ويأخذ كل قص سمك الشفرة بينها.</p>
+  <p class="footnote">القص شبكي مستقيم: القطع تُرتَّب جنب بعض بلا فراغ، وكل قص يمر على طول الفرخ.</p>
 </main>
 
 <div class="actions">
@@ -418,11 +418,11 @@ main{max-width:560px; margin:0 auto; padding:12px 14px 0}
     <div class="body">
       <p>الحساب يتبع طريقة المقصلة كما تعمل على الماكينة:</p>
       <ul>
-        <li><b>مقاس الفرخ</b> ناقص <b>مسافة الحافة</b> من الأربع جهات = المساحة الصالحة للقص.</li>
-        <li>عدد القطع في العرض = (المساحة الصالحة + سمك الشفرة) ÷ (عرض القطعة + سمك الشفرة)، وبالكسر الصحيح.</li>
-        <li>بين كل قطعتين يأخذ القص <b>سمك الشفرة</b>. أما الحافة فتُقص أولاً، فالشفرة الأولى تأكل من الحافة لا من القطعة.</li>
+        <li><b>الفرخ كله</b> مساحة صالحة للقص، بلا أي مسافة متروكة على الأطراف.</li>
+        <li>عدد القطع في العرض = عرض الفرخ ÷ عرض القطعة، وبالكسر الصحيح، والقطع تُرتَّب جنب بعض بلا فراغ بينها.</li>
+        <li>كل قص مستقيم ويمر على طول الفرخ، كما تعمل المقصلة.</li>
         <li><b>التدوير التلقائي</b>: يُجرّب مقاس القطعة معكوساً ويُختار الترتيب الذي يعطي قطعاً أكثر. إذا كان العدد متساوياً يبقى الترتيب عادياً.</li>
-        <li><b>الهالك</b> = مساحة الفرخ ناقص مساحة القطع، ويشمل الحواف والفواصل والفوائض.</li>
+        <li><b>الهالك</b> = مساحة الفرخ ناقص مساحة القطع، وهو الفوائض التي لا تكفيها قطعة.</li>
       </ul>
       <p>كل ورقة في الأعلى لها مقاساتها؛ استخدم <b>+</b> لإضافة مقاس آخر في نفس الشغل، و<b>×</b> لحذف ورقة.</p>
       <p>ملف PDF يحتوي المقاسات وخريطة القص فقط، ويُشارَك من خلال قائمة المشاركة إلى واتساب.</p>
@@ -454,13 +454,12 @@ main{max-width:560px; margin:0 auto; padding:12px 14px 0}
    Units: 1 u = 0.01 mm.  70 cm sheet = 7000 u.
 
    Cutting model (guillotine, as a real shop cuts):
-     usable width  Wu = sheetW - 2 * edge
-     usable height Hu = sheetH - 2 * edge
-   The edge distance is trimmed away first, so the blade kerf of that trim
-   cut falls inside the margin and the first piece starts flush on the fresh
-   cut edge. Between pieces each cut consumes one kerf; after the last piece
-   no kerf is needed. Every cut runs straight through the piece being cut,
-   so the layout is always producible on a guillotine cutter.
+     usable width  Wu = sheetW
+     usable height Hu = sheetH
+   There is no edge margin and no blade kerf: the whole sheet is usable, and
+   neighbouring pieces sit exactly edge to edge, so the first piece starts
+   flush on the sheet edge. Every cut runs straight through the piece being
+   cut, so the layout is always producible on a guillotine cutter.
 
    The optimiser is an exact guillotine search: a piece is placed in a corner
    of the current rectangle, then the remainder is split two ways (right strip
@@ -576,7 +575,7 @@ var PLAN_CACHE = new Map();
 
 function planKey(spec) {
   return [spec.sheetW, spec.sheetH, spec.cutW, spec.cutH,
-    spec.edge || 0, spec.blade || 0, spec.autoRotate ? 1 : 0].join('|');
+    spec.autoRotate ? 1 : 0].join('|');
 }
 
 function computePlan(spec) {
@@ -592,15 +591,16 @@ function computePlan(spec) {
 function computePlanRaw(spec) {
   var W = mmToU(spec.sheetW), H = mmToU(spec.sheetH);
   var cw = mmToU(spec.cutW), ch = mmToU(spec.cutH);
-  var e = mmToU(spec.edge || 0), k = mmToU(spec.blade || 0);
+  /* No edge margin and no blade thickness: the whole sheet is usable and a
+     cut consumes nothing between pieces, so the pieces tile edge to edge. */
+  var e = 0, k = 0;
   var base = { W: W, H: H, cw: cw, ch: ch, e: e, k: k, auto: !!spec.autoRotate };
 
   if (!(spec.sheetW > 0) || !(spec.sheetH > 0)) return { ok: false, reason: 'sheet', spec: base };
   if (!(spec.cutW > 0) || !(spec.cutH > 0)) return { ok: false, reason: 'cut', spec: base };
-  if (e < 0 || k < 0) return { ok: false, reason: 'neg', spec: base };
 
-  var Wu = W - 2 * e, Hu = H - 2 * e;
-  if (Wu <= 0 || Hu <= 0) return { ok: false, reason: 'edge', spec: base, usable: { w: Wu, h: Hu } };
+  var Wu = W, Hu = H;
+  if (Wu <= 0 || Hu <= 0) return { ok: false, reason: 'sheet', spec: base, usable: { w: Wu, h: Hu } };
 
   var run = guillotine(Wu, Hu, cw, ch, k, !!spec.autoRotate);
   if (!run.root || run.root.n < 1) {
@@ -895,23 +895,24 @@ if (typeof module !== 'undefined' && module.exports) {
   /* A sheet starts with no numbers in it. Nothing is prefilled and nothing is
      put back on clear, so the app can never show a job he did not type. */
   function blankSheet(auto) {
-    return { w: null, h: null, cw: null, ch: null, edge: null, blade: null, auto: auto !== false };
+    return { w: null, h: null, cw: null, ch: null, auto: auto !== false };
   }
   function newSheet() { return blankSheet(true); }
   function defaults() { return { unit: 'cm', sheets: [blankSheet(true)], active: 0 }; }
   function hasData() {
     return state.sheets.some(function (s) {
-      return s.w != null || s.h != null || s.cw != null || s.ch != null ||
-        s.edge != null || s.blade != null;
+      return s.w != null || s.h != null || s.cw != null || s.ch != null;
     });
   }
   function isBlank() { return !hasData(); }
   function numOrNull(v) { var n = parseFloat(v); return (isFinite(n) && n >= 0) ? n : null; }
+  /* An older draft may still carry edge/blade values. They are simply not
+     read here, so they are dropped on the next save instead of coming back. */
   function norm(x) {
     x = x || {};
     return {
       w: numOrNull(x.w), h: numOrNull(x.h), cw: numOrNull(x.cw), ch: numOrNull(x.ch),
-      edge: numOrNull(x.edge), blade: numOrNull(x.blade), auto: x.auto !== false
+      auto: x.auto !== false
     };
   }
   function load() {
@@ -943,7 +944,6 @@ if (typeof module !== 'undefined' && module.exports) {
     return state.sheets.map(function (s) {
       return {
         sheetW: s.w, sheetH: s.h, cutW: s.cw, cutH: s.ch,
-        edge: (s.edge == null ? 0 : s.edge), blade: (s.blade == null ? 0 : s.blade),
         autoRotate: s.auto
       };
     });
@@ -996,7 +996,7 @@ if (typeof module !== 'undefined' && module.exports) {
   }
   function mix(spec, autoRotate) {
     return { sheetW: spec.sheetW, sheetH: spec.sheetH, cutW: spec.cutW, cutH: spec.cutH,
-      edge: spec.edge, blade: spec.blade, autoRotate: !!autoRotate };
+      autoRotate: !!autoRotate };
   }
   function normDigits(s) {
     return String(s).replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
@@ -1133,14 +1133,6 @@ if (typeof module !== 'undefined' && module.exports) {
     host.appendChild(pairRow('مقاس الفرخ', 'w', 'h'));
     host.appendChild(pairRow('مقاس القطعة', 'cw', 'ch'));
 
-    var ei = numField('edge');
-    var es = document.createElement('span'); es.className = 'suf'; es.textContent = unitTxt();
-    host.appendChild(srow('مسافة الحافة', [ei, es], 'تُقص من الأربع جهات'));
-
-    var bi = numField('blade');
-    var bs = document.createElement('span'); bs.className = 'suf'; bs.textContent = unitTxt();
-    host.appendChild(srow('سمك الشفرة', [bi, bs], 'المسافة التي يأكلها القص بين القطع'));
-
     // auto rotate: the whole row is the tap target, not just the switch
     var on = !!sheet().auto;
     var sw = document.createElement('span');
@@ -1242,7 +1234,6 @@ if (typeof module !== 'undefined' && module.exports) {
     var msg, hint = '';
     if (r === 'sheet') msg = 'أدخل مقاس الفرخ';
     else if (r === 'cut') msg = 'أدخل مقاس القطعة';
-    else if (r === 'edge') { msg = 'مسافة الحافة أكبر من نصف مقاس الفرخ'; }
     else if (r === 'neg') msg = 'القيم لا يمكن أن تكون سالبة';
     else {
       msg = 'القطعة أكبر من المساحة الصالحة للقص';
@@ -1447,7 +1438,7 @@ if (typeof module !== 'undefined' && module.exports) {
         ['ترتيب القطع', orderTxt],
         ['مقاس القطعة', sz(plan.spec.cw / 100, plan.spec.ch / 100)],
         ['شبكة القص', gridTxt],
-        ['مسافة الحافة', L(len(plan.spec.e / 100)) + ' ' + unitTxt()],
+        ['الهالك', pct(plan.wastePct)],
         ['عدد القطع في الفرخ', L(String(plan.count))]
       ];
       box(m, 168, PAGE_W - 2 * m, 156, 12, '#FAF8F9');
@@ -1690,7 +1681,7 @@ if (typeof module !== 'undefined' && module.exports) {
     blank: function () { return isBlank(); },
     fields: function () {
       var s = sheet();
-      return { w: s.w, h: s.h, cw: s.cw, ch: s.ch, edge: s.edge, blade: s.blade, auto: s.auto,
+      return { w: s.w, h: s.h, cw: s.cw, ch: s.ch, auto: s.auto,
         sheets: state.sheets.length, stored: (function () {
           try { return localStorage.getItem(KEY); } catch (e) { return 'x'; }
         })() };
